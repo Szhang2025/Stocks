@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>StockViz | Real-Time Market Tracker</title>
+    <!-- Chart.js CDN for smooth, responsive charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- Font Awesome 6 (free icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(145deg, #f0f4fa 0%, #e9eef4 100%);
+            padding: 1.5rem;
+            min-height: 100vh;
+        }
+
+        /* main container */
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* header + branding */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            margin-bottom: 2rem;
+            gap: 1rem;
+        }
+        .title-section h1 {
+            font-size: 1.9rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #1e2b3c, #0f212f);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: -0.3px;
+        }
+        .title-section p {
+            color: #2c3e50;
+            margin-top: 0.25rem;
+            font-weight: 500;
+            font-size: 0.85rem;
+        }
+        .live-badge {
+            background: #1e3a3f;
+            padding: 0.5rem 1.2rem;
+            border-radius: 60px;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 6px 14px rgba(0,20,10,0.1);
+        }
+        .live-badge i {
+            margin-right: 6px;
+            color: #4cffb0;
+        }
+
+        /* stock selector pills */
+        .stock-selector {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+            margin-bottom: 2rem;
+            background: rgba(255,255,255,0.55);
+            backdrop-filter: blur(2px);
+            padding: 0.8rem 1.2rem;
+            border-radius: 48px;
+            justify-content: center;
+        }
+        .stock-btn {
+            background: white;
+            border: none;
+            padding: 0.6rem 1.5rem;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            color: #1f2e3a;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .stock-btn i {
+            font-size: 1rem;
+        }
+        .stock-btn.active {
+            background: #0f2b38;
+            color: white;
+            box-shadow: 0 10px 20px -8px rgba(0,0,0,0.2);
+            transform: scale(1.02);
+        }
+        .stock-btn:hover:not(.active) {
+            background: #eef2ff;
+            transform: translateY(-2px);
+        }
+
+        /* main chart card */
+        .chart-card {
+            background: rgba(255,255,255,0.92);
+            backdrop-filter: blur(4px);
+            border-radius: 2rem;
+            padding: 1.2rem 1rem 1.8rem 1rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.12);
+            border: 1px solid rgba(255,255,255,0.5);
+        }
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            padding: 0 0.8rem 1rem 0.8rem;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .current-price {
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+        .price-change {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-left: 12px;
+        }
+        .positive { color: #15803d; background: #e0f2e6; padding: 4px 10px; border-radius: 30px; }
+        .negative { color: #b91c1c; background: #ffe4e4; padding: 4px 10px; border-radius: 30px; }
+        .chart-wrapper {
+            position: relative;
+            height: 380px;
+            margin-top: 1rem;
+        }
+        canvas {
+            max-height: 380px;
+            width: 100%;
+        }
+
+        /* summary stats grid */
+        .stats-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            justify-content: space-between;
+            margin-top: 1rem;
+        }
+        .stat-card {
+            background: white;
+            flex: 1;
+            min-width: 100px;
+            border-radius: 1.5rem;
+            padding: 0.8rem 1rem;
+            text-align: center;
+            box-shadow: 0 6px 12px -8px rgba(0,0,0,0.08);
+            transition: all 0.2s;
+        }
+        .stat-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            font-weight: 600;
+            color: #4b5563;
+            letter-spacing: 0.5px;
+        }
+        .stat-value {
+            font-size: 1.3rem;
+            font-weight: 800;
+            margin-top: 5px;
+            color: #0f172a;
+        }
+
+        /* table for latest prices */
+        .table-section {
+            background: rgba(255,255,255,0.85);
+            border-radius: 1.5rem;
+            padding: 1rem;
+            backdrop-filter: blur(2px);
+            overflow-x: auto;
+        }
+        .price-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        .price-table th {
+            text-align: left;
+            padding: 1rem 0.8rem;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+        .price-table td {
+            padding: 0.8rem;
+            border-bottom: 1px solid #e2e8f0;
+            font-weight: 500;
+        }
+        .price-table tr:hover td {
+            background-color: #f8fafc;
+        }
+        .movement-icon {
+            margin-left: 6px;
+            font-size: 0.75rem;
+        }
+        .footer {
+            margin-top: 2rem;
+            text-align: center;
+            font-size: 0.7rem;
+            color: #475569;
+        }
+        @media (max-width: 700px) {
+            body { padding: 1rem; }
+            .stock-btn { padding: 0.4rem 1rem; font-size: 0.75rem; }
+            .current-price { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="header">
+        <div class="title-section">
+            <h1><i class="fas fa-chart-line" style="color: #1f6392;"></i>  MarketMoves</h1>
+            <p>Real-time simulated price traces • IBM • MSFT • AAPL • GOOGL • AMZN • META</p>
+        </div>
+        <div class="live-badge">
+            <i class="fas fa-circle"></i> LIVE TRACKING
+        </div>
+    </div>
+
+    <!-- dynamic stock buttons -->
+    <div class="stock-selector" id="stockSelector"></div>
+
+    <!-- main chart area -->
+    <div class="chart-card">
+        <div class="chart-header">
+            <div>
+                <span style="font-weight: 600; font-size: 1.2rem;" id="selectedStockName">IBM</span>
+                <span id="priceChangeChip" style="margin-left: 12px;"></span>
+            </div>
+            <div>
+                <span class="current-price" id="currentPriceDisplay">$---</span>
+                <span id="changePercentSpan" class="price-change"></span>
+            </div>
+        </div>
+        <div class="chart-wrapper">
+            <canvas id="stockChart" width="800" height="400"></canvas>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-card"><div class="stat-label">Today Open</div><div class="stat-value" id="statOpen">--</div></div>
+            <div class="stat-card"><div class="stat-label">High (24h)</div><div class="stat-value" id="statHigh">--</div></div>
+            <div class="stat-card"><div class="stat-label">Low (24h)</div><div class="stat-value" id="statLow">--</div></div>
+            <div class="stat-card"><div class="stat-label">Volume (K)</div><div class="stat-value" id="statVolume">--</div></div>
+        </div>
+    </div>
+
+    <!-- data table for quick glance -->
+    <div class="table-section">
+        <table class="price-table" id="priceTable">
+            <thead>
+                <tr><th>Stock</th><th>Latest Price</th><th>24h Change</th><th>Trend</th></tr>
+            </thead>
+            <tbody id="tableBody">
+                <!-- dynamic rows -->
+            </tbody>
+        </table>
+    </div>
+    <div class="footer">
+        <i class="fas fa-chart-simple"></i> Dynamic price simulation based on Wiener-like increments + momentum | Updated every 4 seconds
+    </div>
+</div>
+
+<script>
+    // ------------------------------
+    // STOCKS DEFINITION (Base prices and tickers)
+    // ------------------------------
+    const STOCKS = [
+        { symbol: "IBM",  name: "IBM Corp",       basePrice: 185.40,  volatility: 0.85,  trendBias: 0.02 },
+        { symbol: "MSFT", name: "Microsoft Corp", basePrice: 415.32,  volatility: 1.20,  trendBias: 0.06 },
+        { symbol: "AAPL", name: "Apple Inc.",     basePrice: 189.87,  volatility: 1.10,  trendBias: 0.03 },
+        { symbol: "GOOGL",name: "Alphabet Inc.",  basePrice: 142.65,  volatility: 0.95,  trendBias: 0.04 },
+        { symbol: "AMZN", name: "Amazon.com Inc.",basePrice: 178.22,  volatility: 1.15,  trendBias: 0.05 },
+        { symbol: "META", name: "Meta Platforms", basePrice: 498.19,  volatility: 1.30,  trendBias: 0.07 }
+    ];
+
+    // map for quick lookup
+    let stockMap = new Map();
+    STOCKS.forEach(s => {
+        stockMap.set(s.symbol, {
+            ...s,
+            currentPrice: s.basePrice,
+            priceHistory: [],      // will hold last N prices (e.g., 30 points)
+            high24: s.basePrice,
+            low24: s.basePrice,
+            volumeK: Math.floor(Math.random() * 8000 + 2000),
+            lastChangePct: 0
+        });
+    });
+
+    // Chart.js instance
+    let chartInstance = null;
+    let activeSymbol = "IBM";   // default active
+    const MAX_HISTORY = 35;      // number of points on chart
+    
+    // helper: initialize history for each stock (fill with base price)
+    function initHistories() {
+        for (let st of STOCKS) {
+            let dataObj = stockMap.get(st.symbol);
+            let hist = [];
+            for (let i = 0; i < MAX_HISTORY; i++) {
+                // slight variation for first fill to avoid flat line
+                let variation = (Math.random() - 0.5) * (st.volatility * 0.4);
+                let initPrice = st.basePrice + variation;
+                hist.push(initPrice);
+            }
+            // ensure last element matches currentPrice
+            dataObj.priceHistory = hist;
+            dataObj.currentPrice = hist[hist.length-1];
+            // recalc high/low from history
+            dataObj.high24 = Math.max(...hist, dataObj.currentPrice);
+            dataObj.low24 = Math.min(...hist, dataObj.currentPrice);
+            dataObj.lastChangePct = 0;
+        }
+        // sync current active's last price
+    }
+
+    // generate next price based on geometric brownian motion like + mean reversion flavor
+    function getNextPrice(stockObj) {
+        let current = stockObj.currentPrice;
+        let vol = stockObj.volatility * 0.65;    // smooth but visible movement
+        let drift = (stockObj.trendBias * 0.12) + (Math.random() - 0.5) * 0.18;
+        let changePercent = drift + (Math.random() - 0.5) * vol * 0.65;
+        // avoid too extreme moves
+        changePercent = Math.min(Math.max(changePercent, -0.045), 0.045);
+        let newPrice = current * (1 + changePercent);
+        // ensure price stays positive
+        newPrice = Math.max(newPrice, current * 0.92);
+        let changeRealPct = (newPrice - current) / current;
+        // update volume just for dynamic look
+        let volumeDelta = Math.floor(Math.random() * 500 - 200);
+        let newVolume = stockObj.volumeK + volumeDelta;
+        if (newVolume < 800) newVolume = 800 + Math.random() * 400;
+        if (newVolume > 18000) newVolume = 16000;
+        
+        return {
+            newPrice: parseFloat(newPrice.toFixed(2)),
+            changePercent: changeRealPct,
+            volumeNew: Math.floor(newVolume)
+        };
+    }
+
+    // Update price for a specific stock and shift history
+    function updateStockPrice(symbol) {
+        let stock = stockMap.get(symbol);
+        if (!stock) return;
+        let { newPrice, changePercent, volumeNew } = getNextPrice(stock);
+        let oldPrice = stock.currentPrice;
+        stock.currentPrice = newPrice;
+        stock.lastChangePct = changePercent;
+        
+        // update history
+        let history = stock.priceHistory;
+        history.push(newPrice);
+        if (history.length > MAX_HISTORY) history.shift();
+        stock.priceHistory = history;
+        
+        // update 24h high/low
+        if (newPrice > stock.high24) stock.high24 = newPrice;
+        if (newPrice < stock.low24) stock.low24 = newPrice;
+        stock.volumeK = volumeNew;
+        
+        // recalc open: we define open as first value in history (or base)
+        return { newPrice, changePercent, oldPrice };
+    }
+    
+    // update ALL stocks (simulate tick)
+    function tickAllStocks() {
+        let updates = [];
+        for (let st of STOCKS) {
+            let res = updateStockPrice(st.symbol);
+            updates.push({ symbol: st.symbol, ...res });
+        }
+        // after all updates, refresh UI: table, stats for active, and chart
+        refreshTable();
+        if (activeSymbol) {
+            updateStatsAndHeader(activeSymbol);
+            updateChart(activeSymbol);
+        }
+    }
+    
+    // refresh price table with all latest values
+    function refreshTable() {
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        for (let st of STOCKS) {
+            let data = stockMap.get(st.symbol);
+            let price = data.currentPrice;
+            let changePct = data.lastChangePct;
+            let isPositive = changePct >= 0;
+            let arrow = isPositive ? '<i class="fas fa-arrow-up" style="color:#15803d;"></i>' : '<i class="fas fa-arrow-down" style="color:#b91c1c;"></i>';
+            let changeFormatted = (changePct * 100).toFixed(2) + '%';
+            let row = document.createElement('tr');
+            row.innerHTML = `
+                <td style="font-weight:700;">${st.symbol} <span style="font-weight:normal; color:#4b5563;">${st.name.split(' ')[0]}</span></td>
+                <td><strong>$${price.toFixed(2)}</strong></td>
+                <td style="color:${isPositive ? '#15803d' : '#b91c1c'};">${changeFormatted} ${arrow}</td>
+                <td><span class="trend-badge">${isPositive ? 'bullish' : 'bearish'}</span></td>
+            `;
+            tbody.appendChild(row);
+        }
+    }
+    
+    // update active stock header & stats panel
+    function updateStatsAndHeader(symbol) {
+        let stock = stockMap.get(symbol);
+        if (!stock) return;
+        let price = stock.currentPrice;
+        let changePct = stock.lastChangePct;
+        let changeAbs = (price - (stock.priceHistory[stock.priceHistory.length-2] || price));
+        let prefix = changePct >= 0 ? '+' : '';
+        
+        document.getElementById('selectedStockName').innerHTML = `${stock.name} (${stock.symbol})`;
+        document.getElementById('currentPriceDisplay').innerText = `$${price.toFixed(2)}`;
+        let changeSpan = document.getElementById('changePercentSpan');
+        changeSpan.innerHTML = `${prefix}${(changePct*100).toFixed(2)}%`;
+        if (changePct >= 0) {
+            changeSpan.className = "price-change positive";
+        } else {
+            changeSpan.className = "price-change negative";
+        }
+        // price change chip
+        let chipSpan = document.getElementById('priceChangeChip');
+        let absChangeFormatted = changeAbs.toFixed(2);
+        chipSpan.innerHTML = changePct >=0 ? `<span class="positive"><i class="fas fa-caret-up"></i> +$${Math.abs(changeAbs).toFixed(2)}</span>` : `<span class="negative"><i class="fas fa-caret-down"></i> -$${Math.abs(changeAbs).toFixed(2)}</span>`;
+        
+        // stats
+        let openPrice = stock.priceHistory[0] || stock.currentPrice;
+        document.getElementById('statOpen').innerHTML = `$${openPrice.toFixed(2)}`;
+        document.getElementById('statHigh').innerHTML = `$${stock.high24.toFixed(2)}`;
+        document.getElementById('statLow').innerHTML = `$${stock.low24.toFixed(2)}`;
+        document.getElementById('statVolume').innerHTML = `${stock.volumeK.toLocaleString()}K`;
+    }
+    
+    // update the chart with active stock data
+    function updateChart(symbol) {
+        let stock = stockMap.get(symbol);
+        if (!stock) return;
+        let history = stock.priceHistory;
+        let labels = history.map((_, idx) => {
+            let step = history.length - 1 - idx;
+            return `-${step}`;
+        });
+        labels = labels.map((t, i) => i === labels.length-1 ? 'Now' : t);
+        if (chartInstance) {
+            chartInstance.data.datasets[0].data = [...history];
+            chartInstance.data.labels = labels;
+            chartInstance.update('none'); // smooth update
+        } else {
+            // init chart
+            const ctx = document.getElementById('stockChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `${stock.symbol} Price (USD)`,
+                        data: [...history],
+                        borderColor: '#2266cc',
+                        backgroundColor: 'rgba(34,102,204,0.03)',
+                        borderWidth: 2.5,
+                        pointRadius: 2,
+                        pointBackgroundColor: '#1e4a76',
+                        pointBorderColor: 'white',
+                        tension: 0.2,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        tooltip: { mode: 'index', intersect: false },
+                        legend: { position: 'top', labels: { boxWidth:12, font:{weight:'bold'} } }
+                    },
+                    scales: {
+                        y: { title: { display: true, text: 'Price (USD)', font: {weight:'500'} }, ticks: { callback: (val) => '$'+val } },
+                        x: { title: { display: true, text: 'Recent ticks →' } }
+                    }
+                }
+            });
+        }
+        // also ensure dataset label updates if needed
+        if (chartInstance) {
+            chartInstance.data.datasets[0].label = `${stock.symbol} · $${stock.currentPrice.toFixed(2)}`;
+            chartInstance.update();
+        }
+    }
+    
+    // switch active stock (triggered by button click)
+    function setActiveStock(symbol) {
+        activeSymbol = symbol;
+        // update UI buttons active style
+        document.querySelectorAll('.stock-btn').forEach(btn => {
+            if (btn.getAttribute('data-symbol') === symbol) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+        updateStatsAndHeader(symbol);
+        updateChart(symbol);
+    }
+    
+    // create stock selector buttons dynamically
+    function buildSelector() {
+        const container = document.getElementById('stockSelector');
+        container.innerHTML = '';
+        STOCKS.forEach(st => {
+            const btn = document.createElement('button');
+            btn.className = 'stock-btn';
+            if (st.symbol === activeSymbol) btn.classList.add('active');
+            btn.setAttribute('data-symbol', st.symbol);
+            let icon = '';
+            if (st.symbol === 'IBM') icon = '<i class="fab fa-ibm"></i>';
+            else if (st.symbol === 'MSFT') icon = '<i class="fab fa-microsoft"></i>';
+            else if (st.symbol === 'AAPL') icon = '<i class="fab fa-apple"></i>';
+            else if (st.symbol === 'GOOGL') icon = '<i class="fab fa-google"></i>';
+            else if (st.symbol === 'AMZN') icon = '<i class="fab fa-amazon"></i>';
+            else if (st.symbol === 'META') icon = '<i class="fab fa-facebook"></i>';
+            else icon = '<i class="fas fa-chart-line"></i>';
+            btn.innerHTML = `${icon} ${st.symbol}`;
+            btn.addEventListener('click', () => setActiveStock(st.symbol));
+            container.appendChild(btn);
+        });
+    }
+    
+    // initial load: create fake history, set up data, start interval
+    function initApp() {
+        initHistories();          // fill priceHistory for each stock
+        // sync current price with last history point
+        for (let st of STOCKS) {
+            let data = stockMap.get(st.symbol);
+            data.currentPrice = data.priceHistory[data.priceHistory.length-1];
+            data.high24 = Math.max(...data.priceHistory);
+            data.low24 = Math.min(...data.priceHistory);
+            data.lastChangePct = 0;
+        }
+        buildSelector();
+        refreshTable();
+        // set default active
+        setActiveStock('IBM');
+        // start periodic updates every 4 seconds (feels real-time)
+        setInterval(() => {
+            tickAllStocks();
+        }, 4000);
+        // additional micro movement: extra random but consistency 
+        // also immediately force another stats refresh after first tick.
+        setTimeout(() => {
+            tickAllStocks();  // double tick to create dynamic start
+        }, 100);
+    }
+    
+    // launch
+    initApp();
+</script>
+</body>
+</html>
